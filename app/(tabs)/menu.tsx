@@ -1,6 +1,21 @@
-import auth from '@react-native-firebase/auth';
-import firestore from '@react-native-firebase/firestore';
 import { useRouter } from 'expo-router';
+import {
+  onAuthStateChanged,
+  signOut,
+  User
+} from 'firebase/auth';
+import {
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  Timestamp,
+  updateDoc,
+  where
+} from 'firebase/firestore';
 import React, { useEffect, useState } from 'react';
 import {
   Alert,
@@ -14,6 +29,19 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { auth, db } from '../../firebaseConfig';
+
+interface Item {
+  id: string;
+  name: string;
+  description: string;
+  tag: string;
+  createdBy: {
+    uid: string;
+    email: string;
+  };
+  createdAt: Timestamp;
+}
 
 export default function Menu() {
   const router = useRouter();
@@ -22,34 +50,42 @@ export default function Menu() {
   const [itemTag, setItemTag] = useState('');
   const [message, setMessage] = useState('');
   const [userEmail, setUserEmail] = useState<string | null>(null);
-  const [items, setItems] = useState<any[]>([]);
+  const [items, setItems] = useState<Item[]>([]);
   const [showForm, setShowForm] = useState(false);
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
 
   useEffect(() => {
-    const unsubscribe = auth().onAuthStateChanged(user => {
+    const unsubscribe = onAuthStateChanged(auth, (user: User | null) => {
       if (user) {
         setUserEmail(user.email);
 
-        firestore()
-          .collection('items')
-          .where('createdBy.uid', '==', user.uid)
-          .onSnapshot(snapshot => {
-            const userItems = snapshot?.docs?.map(doc => ({
+        const q = query(
+          collection(db, 'items'),
+          where('createdBy.uid', '==', user.uid)
+        );
+
+        const itemsUnsubscribe = onSnapshot(q, (snapshot) => {
+          const userItems: Item[] = [];
+          snapshot.forEach((doc) => {
+            const data = doc.data() as Omit<Item, 'id'>;
+            userItems.push({
               id: doc.id,
-              ...doc.data(),
-            })) ?? [];
-            setItems(userItems);
+              ...data
+            });
           });
+          setItems(userItems);
+        });
+
+        return itemsUnsubscribe;
       } else {
-        router.replace('/');
+        router.replace('/(tabs)');
       }
     });
 
     return unsubscribe;
   }, []);
 
-  function openFormForEdit(item: any) {
+  function openFormForEdit(item: Item) {
     setItemName(item.name);
     setItemDescription(item.description);
     setItemTag(item.tag);
@@ -63,18 +99,18 @@ export default function Menu() {
       return;
     }
 
-    const currentUser = auth().currentUser;
+    const currentUser = auth.currentUser;
 
     try {
       if (editingItemId) {
-        await firestore().collection('items').doc(editingItemId).update({
+        await updateDoc(doc(db, 'items', editingItemId), {
           name: itemName,
           description: itemDescription,
           tag: itemTag,
         });
         setMessage(`Item "${itemName}" updated successfully!`);
       } else {
-        await firestore().collection('items').add({
+        await addDoc(collection(db, 'items'), {
           name: itemName,
           description: itemDescription,
           tag: itemTag,
@@ -82,7 +118,7 @@ export default function Menu() {
             uid: currentUser?.uid,
             email: currentUser?.email,
           },
-          createdAt: firestore.FieldValue.serverTimestamp(),
+          createdAt: serverTimestamp(),
         });
         setMessage(`Item "${itemName}" submitted successfully!`);
       }
@@ -92,6 +128,7 @@ export default function Menu() {
       setItemTag('');
       setEditingItemId(null);
       setShowForm(false);
+      setMessage('');
     } catch (error: any) {
       setMessage(`Error: ${error.message}`);
     }
@@ -115,7 +152,7 @@ export default function Menu() {
 
   async function handleDelete(itemId: string) {
     try {
-      await firestore().collection('items').doc(itemId).delete();
+      await deleteDoc(doc(db, 'items', itemId));
     } catch (error: any) {
       Alert.alert('Error', error.message);
     }
@@ -129,7 +166,6 @@ export default function Menu() {
       <ScrollView contentContainerStyle={styles.scrollContent}>
         <Text style={styles.subtitle}>Logged in as {userEmail}</Text>
 
-        {/* Add Item section with just the plus icon and text */}
         <TouchableOpacity
           style={styles.addItemContainer}
           onPress={() => setShowForm(true)}
@@ -153,21 +189,21 @@ export default function Menu() {
               <TextInput
                 style={styles.input}
                 placeholder="Item Name"
-                placeholderTextColor="#888"
+                placeholderTextColor="#999"
                 value={itemName}
                 onChangeText={setItemName}
               />
               <TextInput
                 style={styles.input}
                 placeholder="Item Description"
-                placeholderTextColor="#888"
+                placeholderTextColor="#999"
                 value={itemDescription}
                 onChangeText={setItemDescription}
               />
               <TextInput
                 style={styles.input}
                 placeholder="Item Tag"
-                placeholderTextColor="#888"
+                placeholderTextColor="#999"
                 value={itemTag}
                 onChangeText={setItemTag}
               />
@@ -231,7 +267,7 @@ export default function Menu() {
 
         <TouchableOpacity
           style={[styles.button, styles.logoutButton]}
-          onPress={() => auth().signOut().then(() => router.replace('/'))}
+          onPress={() => signOut(auth).then(() => router.replace('/(tabs)'))}
         >
           <Text style={styles.buttonText}>Logout</Text>
         </TouchableOpacity>
@@ -241,33 +277,42 @@ export default function Menu() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#eaf9e2' }, // Light green background
+  container: { 
+    flex: 1, 
+    backgroundColor: '#f0fdfa' // Light teal background
+  },
   scrollContent: { padding: 20, paddingBottom: 40 },
   subtitle: {
     fontSize: 18,
-    color: '#2a9d8f', // Teal color for subtitle
+    color: '#14b8a6', // Teal
     textAlign: 'center',
     marginBottom: 20,
+    fontWeight: '600'
   },
-
-  // Add New Item Section (Just the icon and text)
   addItemContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     marginBottom: 30,
     justifyContent: 'center',
+    backgroundColor: '#14b8a6', // Teal
+    padding: 15,
+    borderRadius: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
   },
   plusIcon: {
     fontSize: 40,
-    color: '#264653', // Dark green icon
+    color: '#fff',
     marginRight: 10,
   },
   addItemText: {
     fontSize: 18,
     fontWeight: '600',
-    color: '#264653', // Dark green text
+    color: '#fff',
   },
-
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.5)',
@@ -280,45 +325,62 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     width: '90%',
     maxWidth: 420,
-    elevation: 5,
+    borderWidth: 3,
+    borderColor: '#14b8a6', // Teal border
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 8,
   },
   modalTitle: {
     fontSize: 22,
     fontWeight: '600',
-    color: '#264653',
+    color: '#14b8a6', // Teal
     textAlign: 'center',
     marginBottom: 20,
   },
   input: {
-    borderWidth: 1,
-    borderColor: '#264653',
+    borderWidth: 2,
+    borderColor: '#14b8a6', // Teal border
     borderRadius: 8,
     padding: 12,
     marginBottom: 15,
     fontSize: 16,
     color: '#333',
-    backgroundColor: '#fafafa',
+    backgroundColor: '#fff',
   },
-  message: { color: '#e63946', textAlign: 'center', marginBottom: 15 },
+  message: { 
+    color: '#ff6b35', // Orange
+    textAlign: 'center', 
+    marginBottom: 15,
+    fontWeight: '600'
+  },
   button: {
-    backgroundColor: '#264653',
+    backgroundColor: '#ff6b35', // Orange
     padding: 15,
     borderRadius: 8,
     marginBottom: 10,
     alignItems: 'center',
   },
-  buttonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
+  buttonText: { 
+    color: '#fff', 
+    fontSize: 16, 
+    fontWeight: '600' 
+  },
   secondaryButton: {
     backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: '#264653',
+    borderWidth: 2,
+    borderColor: '#14b8a6', // Teal border
   },
-  secondaryButtonText: { color: '#264653' },
+  secondaryButtonText: { 
+    color: '#14b8a6' // Teal text
+  },
   sectionTitle: {
     fontSize: 20,
     fontWeight: '600',
     marginBottom: 10,
-    color: '#264653',
+    color: '#14b8a6', // Teal
   },
   itemsContainer: {
     marginBottom: 20,
@@ -328,33 +390,64 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 20,
     marginBottom: 15,
+    borderWidth: 2,
+    borderColor: '#14b8a6', // Teal border
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
-    shadowRadius: 6,
-    elevation: 5,
+    shadowRadius: 4,
+    elevation: 3,
   },
-  itemName: { fontSize: 18, fontWeight: '600', color: '#264653' },
-  itemDescription: { fontSize: 14, color: '#666' },
-  itemTag: { fontSize: 14, color: '#264653' },
-  cardActions: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 10 },
+  itemName: { 
+    fontSize: 18, 
+    fontWeight: '600', 
+    color: '#14b8a6' // Teal
+  },
+  itemDescription: { 
+    fontSize: 14, 
+    color: '#666', 
+    marginTop: 5 
+  },
+  itemTag: { 
+    fontSize: 14, 
+    color: '#ff6b35', // Orange
+    marginTop: 5,
+    fontWeight: '600'
+  },
+  cardActions: { 
+    flexDirection: 'row', 
+    justifyContent: 'space-between', 
+    marginTop: 10 
+  },
   cardButton: {
-    backgroundColor: '#264653',
+    backgroundColor: '#14b8a6', // Teal
     padding: 8,
     borderRadius: 6,
+    flex: 1,
+    marginHorizontal: 5,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  cardButtonText: { color: '#fff', fontSize: 14 },
-  deleteButton: {
-    backgroundColor: '#e63946',
+  cardButtonText: { 
+    color: '#fff', 
+    fontSize: 14,
+    fontWeight: '600'
   },
-  deleteButtonText: { color: '#fff' },
-  noItems: { textAlign: 'center', color: '#888', fontSize: 16, marginBottom: 20 },
+  deleteButton: {
+    backgroundColor: '#ff6b35', // Orange
+  },
+  deleteButtonText: { 
+    color: '#fff' 
+  },
+  noItems: { 
+    textAlign: 'center', 
+    color: '#999', 
+    fontSize: 16, 
+    marginBottom: 20 
+  },
   logoutButton: {
-    backgroundColor: '#f1f8f6',
-    borderWidth: 1,
-    borderColor: '#264653',
+    backgroundColor: '#fff',
+    borderWidth: 2,
+    borderColor: '#14b8a6', // Teal border
   },
 });
-

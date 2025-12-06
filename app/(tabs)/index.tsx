@@ -1,5 +1,5 @@
-import auth from '@react-native-firebase/auth';
 import { useRouter } from 'expo-router';
+import { signInWithEmailAndPassword } from 'firebase/auth';
 import React, { useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -8,7 +8,9 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  View,
 } from 'react-native';
+import { auth } from '../../firebaseConfig';
 
 export default function Index() {
   const router = useRouter();
@@ -18,64 +20,98 @@ export default function Index() {
 
   async function handleLogin() {
     try {
-      await auth().signInWithEmailAndPassword(email, password);
-      setMessage('Logged in successfully!');
-      router.replace('/menu'); // ✅ Navigate to menu.tsx
+      const userCredential = await signInWithEmailAndPassword(auth, email, password);
+      setMessage('✅ Logged in successfully!');
+      console.log("User:", userCredential.user.email);
+
+      setTimeout(() => router.replace("/(tabs)/menu"), 1000);
     } catch (error: any) {
-      setMessage(error.message);
+      console.log("Login Error:", error);
+      setMessage(`❌ ${error.code}: ${error.message}`);
     }
   }
 
   return (
-    <KeyboardAvoidingView
+    <KeyboardAvoidingView 
       style={styles.container}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <Text style={styles.title}>Welcome</Text>
-      <Text style={styles.subtitle}>Sign in or create an account</Text>
+      <View style={styles.card}>
+        <Text style={styles.title}>Welcome Back</Text>
+        <Text style={styles.subtitle}>Login to continue</Text>
 
-      <TextInput
-        style={styles.input}
-        placeholder="Email"
-        placeholderTextColor="#888"
-        keyboardType="email-address"
-        autoCapitalize="none"
-        value={email}
-        onChangeText={setEmail}
-      />
+        <TextInput
+          style={styles.input}
+          placeholder="Email"
+          placeholderTextColor="#999"
+          keyboardType="email-address"
+          autoCapitalize="none"
+          value={email}
+          onChangeText={setEmail}
+        />
 
-      <TextInput
-        style={styles.input}
-        placeholder="Password"
-        placeholderTextColor="#888"
-        secureTextEntry
-        value={password}
-        onChangeText={setPassword}
-      />
+        <TextInput
+          style={styles.input}
+          placeholder="Password"
+          placeholderTextColor="#999"
+          secureTextEntry
+          value={password}
+          onChangeText={setPassword}
+        />
 
-      {message ? <Text style={styles.message}>{message}</Text> : null}
+        {message ? <Text style={styles.message}>{message}</Text> : null}
 
-      <TouchableOpacity style={styles.button} onPress={handleLogin}>
-        <Text style={styles.buttonText}>Login</Text>
-      </TouchableOpacity>
+        <TouchableOpacity style={styles.button} onPress={handleLogin}>
+          <Text style={styles.buttonText}>Login</Text>
+        </TouchableOpacity>
 
-      <TouchableOpacity
-        style={[styles.button, styles.secondaryButton]}
-        onPress={() => router.push('/register')}
-      >
-        <Text style={[styles.buttonText, styles.secondaryButtonText]}>Register</Text>
-      </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.button, styles.secondaryButton]}
+          onPress={() => router.push('/(tabs)/register')}
+        >
+          <Text style={[styles.buttonText, styles.secondaryButtonText]}>
+            Register
+          </Text>
+        </TouchableOpacity>
+      </View>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, justifyContent: 'center', padding: 20, backgroundColor: '#f1f8f6' }, // Light green background
-  title: { fontSize: 28, fontWeight: '700', color: '#2d6a4f', textAlign: 'center', marginBottom: 10 }, // Dark green
-  subtitle: { fontSize: 16, color: '#666', textAlign: 'center', marginBottom: 30 },
+  container: { 
+    flex: 1, 
+    justifyContent: 'center', 
+    padding: 20, 
+    backgroundColor: '#fff' 
+  },
+  card: {
+    backgroundColor: '#14b8a6', // Teal
+    borderRadius: 16,
+    padding: 24,
+    elevation: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+  },
+  title: { 
+    fontSize: 26, 
+    fontWeight: '700', 
+    color: '#fff', 
+    textAlign: 'center', 
+    marginBottom: 6 
+  },
+  subtitle: { 
+    fontSize: 16, 
+    color: '#fff', 
+    textAlign: 'center', 
+    marginBottom: 20,
+    opacity: 0.9
+  },
   input: {
-    borderWidth: 1,
-    borderColor: '#8d99ae', // Light grey border
+    borderWidth: 2,
+    borderColor: '#fff',
     backgroundColor: '#fff',
     borderRadius: 8,
     padding: 12,
@@ -83,19 +119,30 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: '#333',
   },
-  message: { color: '#e63946', textAlign: 'center', marginBottom: 15 }, // Red color for errors
+  message: { 
+    color: '#fff', 
+    textAlign: 'center', 
+    marginBottom: 15,
+    fontWeight: '600'
+  },
   button: {
-    backgroundColor: '#2d6a4f', // Dark green button
+    backgroundColor: '#ff6b35', // Orange
     padding: 15,
     borderRadius: 8,
     marginBottom: 10,
     alignItems: 'center',
   },
-  buttonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
-  secondaryButton: {
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: '#2d6a4f', // Green border for secondary button
+  buttonText: { 
+    color: '#fff', 
+    fontSize: 16, 
+    fontWeight: '600' 
   },
-  secondaryButtonText: { color: '#2d6a4f' }, // Dark green text
+  secondaryButton: { 
+    backgroundColor: '#fff',
+    borderWidth: 2, 
+    borderColor: '#ff6b35' // Orange border
+  },
+  secondaryButtonText: { 
+    color: '#ff6b35' // Orange text
+  },
 });
